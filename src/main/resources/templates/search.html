@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Recherche Employé - RH Management</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .employee-card { border-left: 4px solid #0d6efd; }
+        .contract-card { border-left: 4px solid #198754; }
+        .info-label { font-weight: bold; color: #495057; }
+    </style>
+</head>
+<body>
+<!-- Navigation -->
+<nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+    <div class="container">
+        <a class="navbar-brand" href="/">
+            <i class="fas fa-users me-2"></i>RH Management System
+        </a>
+        <div class="navbar-nav">
+            <a class="nav-link" href="/"><i class="fas fa-home me-1"></i>Accueil</a>
+            <a class="nav-link active" href="/search"><i class="fas fa-search me-1"></i>Recherche</a>
+            <a class="nav-link" href="/alerts"><i class="fas fa-bell me-1"></i>Alertes</a>
+        </div>
+    </div>
+</nav>
+
+<div class="container mt-4">
+    <!-- Search Form -->
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card">
+                <div class="card-header bg-light">
+                    <h4 class="mb-0"><i class="fas fa-search me-2"></i>Rechercher un Employé</h4>
+                </div>
+                <div class="card-body">
+                    <form id="searchForm">
+                        <div class="input-group">
+                            <input type="text"
+                                   class="form-control form-control-lg"
+                                   id="employeeNum"
+                                   placeholder="Entrez le numéro d'employé (ex: EMP001)"
+                                   required>
+                            <button class="btn btn-primary btn-lg" type="submit">
+                                <i class="fas fa-search me-2"></i>Rechercher
+                            </button>
+                        </div>
+                    </form>
+
+                    <!-- Messages -->
+                    <div id="messageArea"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Employee Details -->
+    <div id="employeeDetails" class="mt-4" style="display: none;">
+        <!-- Content will be loaded by JavaScript -->
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    // Check if there's an employee number in the URL hash on page load
+    document.addEventListener('DOMContentLoaded', function() {
+        const urlParams = new URLSearchParams(window.location.search);
+        const employeeNumFromUrl = urlParams.get('num');
+        const employeeNumFromHash = window.location.hash.substring(1);
+
+        const employeeNum = employeeNumFromUrl || employeeNumFromHash;
+
+        if (employeeNum) {
+            // Auto-fill the search field and search
+            document.getElementById('employeeNum').value = employeeNum;
+            searchEmployee(employeeNum);
+        }
+    });
+
+    document.getElementById('searchForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        const employeeNum = document.getElementById('employeeNum').value.trim();
+
+        if (!employeeNum) {
+            showMessage('Veuillez entrer un numéro d\'employé', 'error');
+            return;
+        }
+
+        searchEmployee(employeeNum);
+    });
+
+    function searchEmployee(employeeNum) {
+        showMessage('Recherche en cours...', 'info');
+        document.getElementById('employeeDetails').style.display = 'none';
+
+        fetch(`/api/employees/num/${encodeURIComponent(employeeNum)}`)
+            .then(response => {
+                if (!response.ok) {
+                    if (response.status === 404) {
+                        throw new Error('Aucun employé trouvé avec le numéro: ' + employeeNum);
+                    }
+                    throw new Error('Erreur lors de la recherche');
+                }
+                return response.json();
+            })
+            .then(employee => {
+                showMessage('Employé trouvé avec succès!', 'success');
+                displayEmployeeDetails(employee);
+                // Update URL without reloading the page
+                updateUrl(employeeNum);
+            })
+            .catch(error => {
+                showMessage(error.message, 'error');
+                // Clear URL if employee not found
+                updateUrl('');
+            });
+    }
+
+    function updateUrl(employeeNum) {
+        if (employeeNum) {
+            // Update URL with employee number as query parameter
+            const newUrl = `${window.location.pathname}?num=${encodeURIComponent(employeeNum)}`;
+            window.history.pushState({}, '', newUrl);
+        } else {
+            // Clear URL parameters
+            window.history.pushState({}, '', window.location.pathname);
+        }
+    }
+
+    function showMessage(message, type) {
+        const messageArea = document.getElementById('messageArea');
+        const alertClass = type === 'error' ? 'alert-danger' :
+                         type === 'success' ? 'alert-success' : 'alert-info';
+
+        messageArea.innerHTML = `
+            <div class="alert ${alertClass} alert-dismissible fade show mt-3" role="alert">
+                ${message}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        `;
+    }
+
+    function displayEmployeeDetails(employee) {
+        const employeeDetails = document.getElementById('employeeDetails');
+
+        // Calculate age
+        const birthDate = new Date(employee.dateNaissance);
+        const today = new Date();
+        let age = today.getFullYear() - birthDate.getFullYear();
+        const monthDiff = today.getMonth() - birthDate.getMonth();
+        if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
+            age--;
+        }
+
+        let contractsHtml = '';
+        if (employee.contracts && employee.contracts.length > 0) {
+            employee.contracts.forEach((contract, index) => {
+                const endDate = new Date(contract.dateFinContrat);
+                const daysLeft = Math.ceil((endDate - today) / (1000 * 60 * 60 * 24));
+
+                let status = '';
+                if (daysLeft < 0) {
+                    status = `<span class="badge bg-danger">Expiré il y a ${Math.abs(daysLeft)} jours</span>`;
+                } else if (daysLeft === 0) {
+                    status = `<span class="badge bg-warning">Expire aujourd'hui</span>`;
+                } else if (daysLeft <= 15) {
+                    status = `<span class="badge bg-warning">Expire dans ${daysLeft} jours</span>`;
+                } else {
+                    status = `<span class="badge bg-success">Expire dans ${daysLeft} jours</span>`;
+                }
+
+                contractsHtml += `
+                    <div class="card contract-card mb-3">
+                        <div class="card-header bg-success text-white d-flex justify-content-between align-items-center">
+                            <h5 class="mb-0">Contrat ${index + 1}</h5>
+                            ${status}
+                        </div>
+                        <div class="card-body">
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <p><span class="info-label">Poste:</span> ${contract.poste || 'Non spécifié'}</p>
+                                    <p><span class="info-label">Département:</span> ${contract.departement || 'Non spécifié'}</p>
+                                    <p><span class="info-label">Type:</span> ${contract.typeContrat || 'Non spécifié'}</p>
+                                    <p><span class="info-label">Date Début:</span> ${new Date(contract.dateContrat).toLocaleDateString('fr-FR')}</p>
+                                </div>
+                                <div class="col-md-6">
+                                    <p><span class="info-label">Date Fin:</span> ${new Date(contract.dateFinContrat).toLocaleDateString('fr-FR')}</p>
+                                    <p><span class="info-label">Salaire Net:</span> ${contract.salaireNet ? contract.salaireNet.toLocaleString('fr-FR') + ' XOF' : 'Non spécifié'}</p>
+                                    <p><span class="info-label">Statut:</span> ${contract.statut || 'Non spécifié'}</p>
+                                    <p><span class="info-label">Catégorie:</span> ${contract.categorie || 'Non spécifié'}</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+        } else {
+            contractsHtml = '<p class="text-muted">Aucun contrat trouvé pour cet employé.</p>';
+        }
+
+        employeeDetails.innerHTML = `
+            <!-- Employee Information -->
+            <div class="card employee-card mb-4">
+                <div class="card-header bg-primary text-white">
+                    <h4 class="mb-0">
+                        <i class="fas fa-user me-2"></i>
+                        ${employee.prenom} ${employee.nom}
+                    </h4>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <p><span class="info-label">Numéro:</span> ${employee.num}</p>
+                            <p><span class="info-label">Matricule:</span> ${employee.refMatricule || 'Non spécifié'}</p>
+                            <p><span class="info-label">Genre:</span> ${employee.genre || 'Non spécifié'}</p>
+                            <p><span class="info-label">Date de Naissance:</span> ${new Date(employee.dateNaissance).toLocaleDateString('fr-FR')} (${age} ans)</p>
+                            <p><span class="info-label">Lieu de Naissance:</span> ${employee.lieuNaissance || 'Non spécifié'}</p>
+                        </div>
+                        <div class="col-md-6">
+                            <p><span class="info-label">Nationalité:</span> ${employee.nationalite || 'Non spécifié'}</p>
+                            <p><span class="info-label">Téléphone:</span> ${employee.telephone || 'Non spécifié'}</p>
+                            <p><span class="info-label">Statut Familial:</span> ${employee.statutFamilial || 'Non spécifié'}</p>
+                            <p><span class="info-label">Nombre d'Enfants:</span> ${employee.nbrEnfants || 0}</p>
+                        </div>
+                    </div>
+                    <div class="row mt-3">
+                        <div class="col-12">
+                            <p><span class="info-label">Adresse:</span> ${employee.adresse || 'Non spécifiée'}</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Contracts -->
+            <h4 class="mb-3"><i class="fas fa-file-contract me-2"></i>Contrats</h4>
+            ${contractsHtml}
+        `;
+
+        employeeDetails.style.display = 'block';
+
+        // Scroll to employee details
+        employeeDetails.scrollIntoView({ behavior: 'smooth' });
+    }
+</script>
+</body>
+</html>

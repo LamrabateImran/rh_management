@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>RH Management System</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .hero-section {
+            background: linear-gradient(135deg, #007bff, #0056b3);
+            color: white;
+            padding: 60px 0;
+            margin-bottom: 40px;
+        }
+        .stat-card {
+            transition: transform 0.3s;
+            border: none;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        .stat-card:hover {
+            transform: translateY(-5px);
+        }
+        .quick-action-btn {
+            transition: all 0.3s;
+        }
+        .quick-action-btn:hover {
+            transform: scale(1.05);
+        }
+    </style>
+</head>
+<body>
+<!-- Navigation -->
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+    <div class="container">
+        <a class="navbar-brand" href="/">
+            OLTECH | RH Management System
+        </a>
+    </div>
+</nav>
+
+<!-- Hero Section -->
+<div class="hero-section">
+    <div class="container text-center">
+        <h1 class="display-4 fw-bold">RH Management System</h1>
+        <p class="lead">Système de gestion des ressources humaines</p>
+    </div>
+</div>
+
+<div class="container">
+    <!-- Quick Actions -->
+    <div class="row mb-5">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header bg-light">
+                    <h4 class="mb-0"><i class="fas fa-bolt me-2"></i>Actions Rapides</h4>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <a href="/search" class="btn btn-primary btn-lg w-100 quick-action-btn py-3">
+                                <i class="fas fa-search me-2"></i>Rechercher un Employé
+                            </a>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <a href="/alerts" class="btn btn-warning btn-lg w-100 quick-action-btn py-3">
+                                <i class="fas fa-bell me-2"></i>Voir les Alertes
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Recent Alerts Preview -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header bg-light d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0"><i class="fas fa-exclamation-triangle me-2"></i>Alertes Récentes</h5>
+                    <a href="/alerts" class="btn btn-sm btn-outline-primary">Voir tout</a>
+                </div>
+                <div class="card-body">
+                    <div id="alertsPreview">
+                        <div class="text-center py-4">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Chargement...</span>
+                            </div>
+                            <p class="mt-2 mb-0">Chargement des alertes...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Footer -->
+<footer class="bg-dark text-white text-center py-4 mt-5">
+    <div class="container">
+        <p class="mb-0">&copy; 2025 RH Management System.</p>
+    </div>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    // Load alerts data on page load
+    document.addEventListener('DOMContentLoaded', function() {
+        loadAlertsPreview();
+    });
+
+    function loadAlertsPreview() {
+        fetch('/api/alerts/contracts-ending-soon')
+            .then(response => response.json())
+            .then(alerts => {
+                displayAlertsPreview(alerts);
+            })
+            .catch(error => {
+                console.error('Error loading alerts:', error);
+                document.getElementById('alertsPreview').innerHTML =
+                    '<div class="text-center py-4"><p class="text-muted">Erreur de chargement des alertes</p></div>';
+            });
+    }
+
+    function displayAlertsPreview(alerts) {
+        const alertsPreview = document.getElementById('alertsPreview');
+
+        if (alerts.length === 0) {
+            alertsPreview.innerHTML = `
+                <div class="text-center py-4">
+                    <i class="fas fa-check-circle text-success fa-3x mb-3"></i>
+                    <h5>Aucune alerte</h5>
+                    <p class="text-muted">Tous les contrats sont à jour</p>
+                </div>
+            `;
+            return;
+        }
+
+        // Show only first 3 alerts
+        const previewAlerts = alerts.slice(0, 3);
+
+        let html = '';
+        previewAlerts.forEach(alert => {
+            const badgeClass = alert.daysLeft <= 0 ? 'bg-danger' :
+                             alert.daysLeft <= 7 ? 'bg-warning' : 'bg-info';
+            const badgeText = alert.daysLeft <= 0 ? 'Expiré' :
+                            alert.daysLeft <= 7 ? `J-${alert.daysLeft}` : `J-${alert.daysLeft}`;
+
+            html += `
+                <div class="alert-card card mb-3">
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-8">
+                                <h6 class="card-title">${alert.employeeName}</h6>
+                                <p class="card-text mb-1">
+                                    <strong>Poste:</strong> ${alert.poste} |
+                                    <strong>Département:</strong> ${alert.departement}
+                                </p>
+                                <p class="card-text mb-1">
+                                    <strong>Fin de contrat:</strong> ${new Date(alert.dateFinContrat).toLocaleDateString('fr-FR')}
+                                </p>
+                            </div>
+                            <div class="col-md-4 text-end">
+                                <span class="badge ${badgeClass} fs-6">${badgeText}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        });
+
+        // Add "view more" if there are more alerts
+        if (alerts.length > 3) {
+            html += `
+                <div class="text-center mt-3">
+                    <p class="text-muted">+ ${alerts.length - 3} autre(s) alerte(s)</p>
+                </div>
+            `;
+        }
+
+        alertsPreview.innerHTML = html;
+    }
+</script>
+</body>
+</html>

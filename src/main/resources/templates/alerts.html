@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Alertes Contrats - RH Management</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .alert-card { transition: transform 0.2s; }
+        .alert-card:hover { transform: translateY(-2px); }
+        .urgent { border-left: 4px solid #dc3545; }
+        .warning { border-left: 4px solid #ffc107; }
+        .info { border-left: 4px solid #0dcaf0; }
+    </style>
+</head>
+<body>
+<!-- Navigation -->
+<nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+    <div class="container">
+        <a class="navbar-brand" href="/">
+            <i class="fas fa-users me-2"></i>RH Management System
+        </a>
+        <div class="navbar-nav">
+            <a class="nav-link" href="/"><i class="fas fa-home me-1"></i>Accueil</a>
+            <a class="nav-link" href="/search"><i class="fas fa-search me-1"></i>Recherche</a>
+            <a class="nav-link active" href="/alerts"><i class="fas fa-bell me-1"></i>Alertes</a>
+        </div>
+    </div>
+</nav>
+
+<div class="container mt-4">
+    <!-- Page Header -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center">
+                <h1><i class="fas fa-bell me-2"></i>Alertes Contrats</h1>
+                <button class="btn btn-outline-primary" onclick="loadAlerts()">
+                    <i class="fas fa-sync-alt me-2"></i>Actualiser
+                </button>
+            </div>
+            <p class="text-muted">Contrats se terminant dans les 15 prochains jours</p>
+        </div>
+    </div>
+
+    <!-- Alerts Summary -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-body">
+                    <div class="row text-center" id="summaryStats">
+                        <div class="col-md-3">
+                            <div class="border-end">
+                                <h3 id="totalAlerts">...</h3>
+                                <p class="text-muted mb-0">Total Alertes</p>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="border-end">
+                                <h3 id="expiredAlerts">...</h3>
+                                <p class="text-muted mb-0">Contrats Expirés</p>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="border-end">
+                                <h3 id="urgentAlerts">...</h3>
+                                <p class="text-muted mb-0">Urgents (≤ 7 jours)</p>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div>
+                                <h3 id="pendingAlerts">...</h3>
+                                <p class="text-muted mb-0">En attente (> 7 jours)</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Alerts List -->
+    <div class="row">
+        <div class="col-12">
+            <div id="alertsList">
+                <div class="text-center py-5">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Chargement...</span>
+                    </div>
+                    <p class="mt-2">Chargement des alertes...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    // Load alerts on page load
+    document.addEventListener('DOMContentLoaded', function() {
+        loadAlerts();
+    });
+
+    function loadAlerts() {
+        const alertsList = document.getElementById('alertsList');
+        alertsList.innerHTML = `
+            <div class="text-center py-3">
+                <div class="spinner-border text-primary" role="status">
+                    <span class="visually-hidden">Chargement...</span>
+                </div>
+                <p class="mt-2">Chargement des alertes...</p>
+            </div>
+        `;
+
+        fetch('/api/alerts/contracts-ending-soon')
+            .then(response => response.json())
+            .then(alerts => {
+                updateSummary(alerts);
+                displayAlerts(alerts);
+            })
+            .catch(error => {
+                console.error('Error loading alerts:', error);
+                alertsList.innerHTML = `
+                    <div class="alert alert-danger text-center">
+                        <i class="fas fa-exclamation-triangle me-2"></i>
+                        Erreur lors du chargement des alertes
+                    </div>
+                `;
+            });
+    }
+
+    function updateSummary(alerts) {
+        const expired = alerts.filter(a => a.daysLeft <= 0).length;
+        const urgent = alerts.filter(a => a.daysLeft > 0 && a.daysLeft <= 7).length;
+        const pending = alerts.filter(a => a.daysLeft > 7).length;
+
+        document.getElementById('totalAlerts').textContent = alerts.length;
+        document.getElementById('expiredAlerts').textContent = expired;
+        document.getElementById('urgentAlerts').textContent = urgent;
+        document.getElementById('pendingAlerts').textContent = pending;
+    }
+
+    function displayAlerts(alerts) {
+        const alertsList = document.getElementById('alertsList');
+
+        if (alerts.length === 0) {
+            alertsList.innerHTML = `
+                <div class="text-center py-5">
+                    <i class="fas fa-check-circle text-success fa-5x mb-4"></i>
+                    <h3>Aucune alerte</h3>
+                    <p class="text-muted">Aucun contrat ne se termine dans les 15 prochains jours.</p>
+                    <a href="/" class="btn btn-primary mt-3">
+                        <i class="fas fa-home me-2"></i>Retour à l'accueil
+                    </a>
+                </div>
+            `;
+            return;
+        }
+
+        let html = '';
+        alerts.forEach(alert => {
+            const cardClass = alert.daysLeft <= 0 ? 'urgent' :
+                            alert.daysLeft <= 7 ? 'warning' : 'info';
+
+            let statusBadge = '';
+            if (alert.daysLeft <= 0) {
+                statusBadge = `<span class="badge bg-danger fs-6 p-2">
+                    <i class="fas fa-exclamation-circle me-1"></i>EXPIRÉ
+                </span>`;
+            } else if (alert.daysLeft <= 7) {
+                statusBadge = `<span class="badge bg-warning fs-6 p-2">
+                    <i class="fas fa-exclamation-triangle me-1"></i>URGENT
+                </span>`;
+            } else {
+                statusBadge = `<span class="badge bg-info fs-6 p-2">
+                    <i class="fas fa-info-circle me-1"></i>ATTENTION
+                </span>`;
+            }
+
+            html += `
+                <div class="card alert-card mb-3 ${cardClass}">
+                    <div class="card-body">
+                        <div class="row align-items-center">
+                            <div class="col-md-8">
+                                <h5 class="card-title">${alert.employeeName}</h5>
+                                <p class="card-text mb-1">
+                                    <strong>Numéro:</strong> ${alert.employeeNum} |
+                                    <strong>Matricule:</strong> ${alert.employeeMatricule}
+                                </p>
+                                <p class="card-text mb-1">
+                                    <strong>Poste:</strong> ${alert.poste} |
+                                    <strong>Département:</strong> ${alert.departement}
+                                </p>
+                                <p class="card-text mb-0">
+                                    <strong>Date fin contrat:</strong> ${new Date(alert.dateFinContrat).toLocaleDateString('fr-FR')}
+                                </p>
+                            </div>
+                            <div class="col-md-4 text-end">
+                                <div class="alert-status">
+                                    ${statusBadge}
+                                    <p class="mt-2 mb-0 fw-bold">
+                                        ${alert.daysLeft <= 0 ?
+                                            `Depuis ${alert.daysLeft * -1} jour(s)` :
+                                            `J-${alert.daysLeft}`}
+                                    </p>
+                                </div>
+                                <button class="btn btn-sm btn-outline-primary mt-2" onclick="viewEmployee('${alert.employeeNum}')">
+                                    <i class="fas fa-eye me-1"></i>Voir détails
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        });
+
+        alertsList.innerHTML = html;
+    }
+
+    function viewEmployee(employeeNum) {
+        // Redirect to search page with employee number as parameter
+        window.location.href = `/search?num=${encodeURIComponent(employeeNum)}`;
+    }
+</script>
+</body>
+</html>
